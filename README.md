@@ -4,21 +4,23 @@
   <p><strong>A dynamic island for your Windows desktop.</strong></p>
 </div>
 
-> **Status: work in progress.** The island has been built and its interface and logic are tested, but it has not yet been run on a real Windows PC. The Windows-only parts (media session, GPU and temperature readings, start with Windows) need hands-on testing.
+> **Status: work in progress.** The island has been built and its interface and logic are tested, but it has not yet been run on a real Windows PC. The Windows-only parts (media session, volume, notifications, GPU and temperature readings, FPS, start with Windows) need hands-on testing.
 
 NEXUS sits at the top of your screen as a small pill. It shows what is playing, the time and your battery. Click it and it springs open into a hub.
 
-## What it does today
+## What it does
 
-- **Island pill:** current track (with a live equalizer), clock, battery, and a running timer. Click-through everywhere except the pill itself.
-- **Now Playing:** title, artist, album, progress, previous, play/pause, next. Reads the Windows media session, so it works with Spotify, browsers, and other players.
+- **Island pill:** album art, track title with a live equalizer, clock, volume, battery, and a running timer. Scroll on the pill to change the volume, click the volume chip to mute. Click-through everywhere except the pill itself.
+- **Notifications:** new Windows notifications slide across the pill, and the last 20 are listed in the hub.
+- **Now Playing:** real album art, title, artist, progress, previous, play/pause, next. Reads the Windows media session, so it works with Spotify, browsers and other players.
 - **System:** CPU, memory, GPU load, temperatures, battery, uptime. A sensor Windows does not report shows a dash, never an invented number.
-- **Timer, Notes, Calendar.** Notes stay on your PC.
+- **Timer, Notes, Calendar, Calculator, Quick launch** (your apps, folders and https links), **Network** (ping, average, packet loss).
+- **Game overlay:** FPS, 1% low, frame graph, GPU and CPU in a screen corner. Three layouts, toggle with Ctrl+Alt+O. FPS needs [PresentMon](https://github.com/GameTechDev/PresentMon) (free, not bundled): put its .exe in `%APPDATA%\NEXUS\tools`. Without it the overlay still shows GPU and CPU. It shows over windowed and borderless games, not exclusive fullscreen.
 - **Three themes** (Amber, Frost, Orchid), start with Windows, tray icon to quit.
 
-## Not built yet
+## Not built
 
-Notifications on the island, a game overlay (FPS and temperatures in games), more widgets, taskbar replacement.
+Taskbar replacement, more widgets beyond these nine.
 
 ## Develop
 
