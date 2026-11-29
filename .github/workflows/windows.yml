@@ -31,6 +31,17 @@ jobs:
             Write-Output "::error title=Windows installer build failed::$escaped"
             exit $buildExitCode
           }
+      - name: Media helper smoke test (reads Windows media session)
+        shell: pwsh
+        run: |
+          node -e "require('fs').writeFileSync('media.ps1', require('./electron/media-session.cjs').SCRIPT, 'utf8')"
+          $p = Start-Process powershell.exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','media.ps1' -RedirectStandardOutput media.out -RedirectStandardError media.err -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 10
+          if (-not $p.HasExited) { $p.Kill() }
+          $out = Get-Content media.out -Raw
+          Write-Host "stdout: $out"
+          Write-Host "stderr: $(Get-Content media.err -Raw)"
+          if ($out -notmatch '"active"') { throw 'Media helper produced no output' }
       - name: Smoke test packaged app (no system changes)
         shell: pwsh
         run: |

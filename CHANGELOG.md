@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Rebuilt as a dynamic island: pill, spring-animated hub, Now Playing, System, Timer, Notes, Calendar, themes. Removed the setups, wallpaper, sharing and updater features.
+
 This file records notable changes to NEXUS. It does not imply that an installer or release artifact has been verified.
 
 ## Unreleased
