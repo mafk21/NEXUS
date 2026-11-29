@@ -36,7 +36,7 @@ jobs:
         run: |
           $version = node -p "require('./package.json').version"
           $lockVersion = node -p "require('./package-lock.json').packages[''].version"
-          node -e "if (!require('./electron/update-service.cjs').parseVersion(process.env.RELEASE_TAG.slice(1))) process.exit(1)"
+          node -e "if (!require('./scripts/release-tag.cjs').parseVersion(process.env.RELEASE_TAG.slice(1))) process.exit(1)"
           if ($LASTEXITCODE -ne 0 -or $env:RELEASE_TAG -ne "v$version" -or $lockVersion -ne $version) { throw 'Tag and valid package versions must match.' }
       - run: npm ci
       - name: Audit all dependencies

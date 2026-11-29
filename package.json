@@ -2,7 +2,7 @@
   "name": "nexus-desktop",
   "version": "1.0.0-rc.3",
   "private": true,
-  "description": "A more personal desktop, one setup at a time.",
+  "description": "A dynamic island for your Windows desktop: now playing, system stats, timer, notes.",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
