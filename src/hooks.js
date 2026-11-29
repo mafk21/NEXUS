@@ -6,7 +6,12 @@ export function useNow(intervalMs = 1000) {
 }
 export function useMedia(bridge) {
   const [media, setMedia] = useState(null)
-  useEffect(() => bridge.onMedia(setMedia), [bridge])
+  // Artwork arrives once per track; later updates for the same track keep it.
+  useEffect(() => bridge.onMedia(next => setMedia(prev => {
+    if (!next?.active) return next
+    const same = prev?.active && prev.title === next.title && prev.artist === next.artist
+    return { ...next, art: next.art || (same ? prev.art : '') }
+  })), [bridge])
   // Windows reports the position now and then; in between we advance it locally so the bar moves smoothly.
   const now = useNow(500)
   const position = media?.active ? Math.min(media.length || Infinity, media.position + (media.playing ? Math.max(0, (now.getTime() - media.at) / 1000) : 0)) : 0
@@ -51,4 +56,25 @@ export function useTimer(onDone) {
     reset: useCallback(() => setState(s => ({ ...s, endsAt: null, left: s.total })), []),
     setTotal: useCallback(seconds => setState({ total: seconds, endsAt: null, left: seconds }), [])
   }
+}
+
+export function useVolume(bridge) {
+  const [volume, setVolume] = useState(null)
+  useEffect(() => (bridge.onVolume ? bridge.onVolume(setVolume) : undefined), [bridge])
+  return volume
+}
+// Keeps the recent notifications and a short-lived "peek" for the one that just arrived.
+export function useNotifications(bridge) {
+  const [items, setItems] = useState([])
+  const [peek, setPeek] = useState(null)
+  const [denied, setDenied] = useState(false)
+  const timer = useRef(0)
+  useEffect(() => (bridge.onNotification ? bridge.onNotification(item => {
+    if (item?.denied) { setDenied(true); return }
+    if (!item) return
+    setItems(list => [item, ...list.filter(n => n.id !== item.id)].slice(0, 20))
+    setPeek(item); clearTimeout(timer.current); timer.current = setTimeout(() => setPeek(null), 5500)
+  }) : undefined), [bridge])
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return { items, peek, denied, clear: () => { setItems([]); setPeek(null) }, dismiss: id => setItems(list => list.filter(n => n.id !== id)) }
 }

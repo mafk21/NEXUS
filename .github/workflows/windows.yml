@@ -42,6 +42,21 @@ jobs:
           Write-Host "stdout: $out"
           Write-Host "stderr: $(Get-Content media.err -Raw)"
           if ($out -notmatch '"active"') { throw 'Media helper produced no output' }
+      - name: Audio and notification helpers compile and start
+        shell: pwsh
+        run: |
+          foreach ($name in 'audio-session','notify-session') {
+            node -e "require('fs').writeFileSync('$name.ps1', require('./electron/$name.cjs').SCRIPT, 'utf8')"
+            $p = Start-Process powershell.exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"$name.ps1" -RedirectStandardOutput "$name.out" -RedirectStandardError "$name.err" -PassThru -WindowStyle Hidden
+            Start-Sleep -Seconds 10
+            $running = -not $p.HasExited
+            if ($running) { $p.Kill() }
+            Write-Host "$name running=$running exit=$($p.ExitCode)"
+            Write-Host "stdout: $(Get-Content "$name.out" -Raw)"
+            Write-Host "stderr: $(Get-Content "$name.err" -Raw)"
+            # A helper may exit 0 on its own (notifications denied). A compile or startup error exits non-zero.
+            if (-not $running -and $p.ExitCode -ne 0) { throw "$name failed to start" }
+          }
       - name: Smoke test packaged app (no system changes)
         shell: pwsh
         run: |

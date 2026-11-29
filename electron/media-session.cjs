@@ -5,11 +5,14 @@ const SCRIPT = String.raw`$ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null=[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime]
+$null=[Windows.Storage.Streams.DataReader,Windows.Storage.Streams,ContentType=WindowsRuntime]
 $asTask=([System.WindowsRuntimeSystemExtensions].GetMethods()|Where-Object{$_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation` + '`1' + String.raw`'})[0]
 function Await($op,$type){$t=$asTask.MakeGenericMethod($type).Invoke($null,@($op));$t.Wait(-1)|Out-Null;$t.Result}
 $mgr=Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
 $reader=$null
 $last=''
+$artKey=''
+$art=''
 while($true){
   try{
     $s=$mgr.GetCurrentSession()
@@ -26,7 +29,24 @@ while($true){
     else{
       $p=Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
       $pb=$s.GetPlaybackInfo(); $tl=$s.GetTimelineProperties()
-      $line=(@{active=$true;title=$p.Title;artist=$p.Artist;album=$p.AlbumTitle;playing=($pb.PlaybackStatus.ToString() -eq 'Playing');position=[math]::Round($tl.Position.TotalSeconds,1);length=[math]::Round($tl.EndTime.TotalSeconds,1);app=$s.SourceAppUserModelId}|ConvertTo-Json -Compress)
+      $key=$s.SourceAppUserModelId+'|'+$p.Title+'|'+$p.Artist
+      $artOut=''
+      if($key -ne $artKey){
+        $artKey=$key; $art=''
+        try{
+          if($p.Thumbnail -ne $null){
+            $st=Await ($p.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
+            if($st.Size -gt 0 -and $st.Size -lt 600000){
+              $dr=[Windows.Storage.Streams.DataReader]::new($st)
+              $null=Await ($dr.LoadAsync([uint32]$st.Size)) ([uint32])
+              $bytes=New-Object byte[] ([int]$st.Size); $dr.ReadBytes($bytes)
+              $art=[Convert]::ToBase64String($bytes)
+            }
+          }
+        }catch{}
+        $artOut=$art
+      }
+      $line=(@{active=$true;art=$artOut;title=$p.Title;artist=$p.Artist;album=$p.AlbumTitle;playing=($pb.PlaybackStatus.ToString() -eq 'Playing');position=[math]::Round($tl.Position.TotalSeconds,1);length=[math]::Round($tl.EndTime.TotalSeconds,1);app=$s.SourceAppUserModelId}|ConvertTo-Json -Compress)
     }
     if($line -ne $last){[Console]::Out.WriteLine($line);[Console]::Out.Flush();$last=$line}
   }catch{}
@@ -39,30 +59,12 @@ function parseMediaLine(line) {
     if (!data.active) return { active: false }
     const text = value => (typeof value === 'string' ? value.slice(0, 200) : '')
     const num = value => (Number.isFinite(value) && value >= 0 ? value : 0)
-    return { active: true, title: text(data.title), artist: text(data.artist), album: text(data.album), playing: data.playing === true, position: num(data.position), length: num(data.length), app: text(data.app), at: Date.now() }
+    const art = typeof data.art === 'string' && data.art.length > 0 && data.art.length < 800000 && /^[A-Za-z0-9+/=]+$/.test(data.art) ? `data:${data.art.startsWith('iVBOR') ? 'image/png' : 'image/jpeg'};base64,${data.art}` : ''
+    return { active: true, art, title: text(data.title), artist: text(data.artist), album: text(data.album), playing: data.playing === true, position: num(data.position), length: num(data.length), app: text(data.app), at: Date.now() }
   } catch { return null }
 }
+const { createPsHelper } = require('./ps-helper.cjs')
 function createMediaSession({ platform = process.platform, spawnProcess = spawn } = {}) {
-  let child = null, buffer = '', listener = null
-  function start(onMedia) {
-    listener = onMedia
-    if (platform !== 'win32' || child) return false
-    const encoded = Buffer.from(SCRIPT, 'utf16le').toString('base64')
-    child = spawnProcess('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
-    child.stdout.setEncoding('utf8')
-    child.stdout.on('data', chunk => {
-      buffer += chunk
-      const lines = buffer.split(/\r?\n/); buffer = lines.pop()
-      for (const line of lines) { const parsed = parseMediaLine(line.trim()); if (parsed && listener) listener(parsed) }
-    })
-    child.on('error', () => { child = null })
-    child.on('exit', () => { child = null })
-    return true
-  }
-  return {
-    start,
-    command(name) { if (child && child.stdin && !child.stdin.destroyed && ['playPause', 'next', 'previous'].includes(name)) { child.stdin.write(`${name}\n`); return true } return false },
-    stop() { if (child) { try { child.kill() } catch {} child = null } }
-  }
+  return createPsHelper({ script: SCRIPT, parseLine: parseMediaLine, commands: ['playPause', 'next', 'previous'], platform, spawnProcess })
 }
 module.exports = { createMediaSession, parseMediaLine, SCRIPT }

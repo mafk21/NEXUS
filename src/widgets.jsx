@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Play, Pause, SkipBack, SkipForward, Minus, Plus, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Play, Pause, SkipBack, SkipForward, Minus, Plus, RotateCcw, ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { evaluate } from './calc.js'
 import { artGradient, formatBytes, formatTimer, formatTrackTime, formatUptime } from './format.js'
 
 export function NowPlaying({ media, position, bridge }) {
   if (!media?.active) return <div className="empty"><strong>Nothing playing</strong><span>Start music in any app and it shows up here.</span></div>
   const pct = media.length ? Math.min(100, (position / media.length) * 100) : 0
   return <div className="np">
-    <div className="np-art" style={{ backgroundImage: artGradient(media.title + media.artist) }} aria-hidden="true"><i className={media.playing ? 'is-playing' : ''}/></div>
+    <div className="np-art" style={{ backgroundImage: media.art ? `url(${media.art})` : artGradient(media.title + media.artist) }} aria-hidden="true">{!media.art && <i className={media.playing ? 'is-playing' : ''}/>}</div>
     <div className="np-info">
       <span className="eyebrow">{media.playing ? 'Now playing' : 'Paused'}</span>
       <strong className="np-title">{media.title || 'Unknown track'}</strong>
@@ -88,5 +89,64 @@ export function CalendarWidget({ now }) {
   return <div className="calendar">
     <div className="cal-head"><strong>{view.toLocaleDateString([], { month: 'long', year: 'numeric' })}</strong><span><button className="round" aria-label="Previous month" onClick={() => setOffset(o => o - 1)}><ChevronLeft size={16}/></button><button className="round" aria-label="Next month" onClick={() => setOffset(o => o + 1)}><ChevronRight size={16}/></button></span></div>
     <div className="cal-grid">{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={i} className="cal-dow">{d}</span>)}{cells.map((d, i) => <span key={i} className={`cal-day ${isToday(d) ? 'today' : ''}`}>{d || ''}</span>)}</div>
+  </div>
+}
+
+export function NotificationsWidget({ notifications, status }) {
+  const { items, clear, dismiss } = notifications
+  if (!items.length) return <div className="empty"><strong>No notifications yet</strong><span>{status === 'denied' ? 'Windows did not give NEXUS access to notifications. Allow it in Settings → Privacy → Notifications.' : 'New Windows notifications show up here and slide across the island.'}</span></div>
+  return <div className="notices"><div className="notices-head"><span className="eyebrow">{items.length} recent</span><button className="link" onClick={clear}>Clear all</button></div>
+    <ul>{items.map(n => <li key={n.id}><div><span className="eyebrow">{n.app}</span><strong>{n.title}</strong>{n.body && <p>{n.body}</p>}</div><button className="icon" aria-label={`Dismiss ${n.title}`} onClick={() => dismiss(n.id)}><X size={15}/></button></li>)}</ul></div>
+}
+
+const KEYS = ['C', '(', ')', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '0', '.', '⌫', '=']
+export function CalculatorWidget() {
+  const [text, setText] = useState('')
+  const [result, setResult] = useState(null)
+  const press = key => {
+    if (key === 'C') { setText(''); setResult(null) }
+    else if (key === '⌫') setText(t => t.slice(0, -1))
+    else if (key === '=') { const v = evaluate(text); if (v !== null) { setResult(v); setText(String(v)) } else setResult('error') }
+    else { setText(t => (t + (key === '−' ? '-' : key)).slice(0, 60)); setResult(null) }
+  }
+  const live = text ? evaluate(text) : null
+  return <div className="calc">
+    <input aria-label="Calculation" value={text} placeholder="Type a sum, press Enter" onChange={e => { setText(e.target.value.slice(0, 60)); setResult(null) }} onKeyDown={e => { if (e.key === 'Enter') press('=') }}/>
+    <span className="calc-live">{result === 'error' ? 'That does not compute' : live !== null && String(live) !== text ? `= ${live}` : ' '}</span>
+    <div className="calc-keys">{KEYS.map(k => <button key={k} className={k === '=' ? 'primary' : /[÷×−+]/.test(k) ? 'op' : ''} onClick={() => press(k)}>{k}</button>)}</div>
+  </div>
+}
+
+export function LauncherWidget({ bridge }) {
+  const [items, setItems] = useState([])
+  const [url, setUrl] = useState('')
+  const [message, setMessage] = useState('')
+  const refresh = () => bridge.launcher.list().then(setItems).catch(() => {})
+  useEffect(() => { refresh() }, [])
+  const run = async promise => { const r = await promise; setMessage(r?.error || ''); refresh() }
+  return <div className="launcher">
+    {items.length ? <div className="launch-grid">{items.map(i => <div key={i.id} className="launch-item"><button className="launch-open" onClick={() => run(bridge.launcher.open(i.id))}><span className="launch-icon">{i.label.slice(0, 1).toUpperCase()}</span><span className="launch-label">{i.label}</span><small>{i.type === 'url' ? 'Link' : 'App or folder'}</small></button><button className="icon launch-x" aria-label={`Remove ${i.label}`} onClick={() => run(bridge.launcher.remove(i.id))}><X size={13}/></button></div>)}</div> : <div className="empty"><strong>Nothing here yet</strong><span>Add apps, folders or links you open every day.</span></div>}
+    <div className="launch-add"><input aria-label="Add a link" placeholder="https://…" value={url} onChange={e => setUrl(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && url) { run(bridge.launcher.addUrl(url)); setUrl('') } }}/><button className="primary" disabled={!url} onClick={() => { run(bridge.launcher.addUrl(url)); setUrl('') }}>Add link</button><button className="round" aria-label="Add an app or folder" onClick={() => run(bridge.launcher.addFile())}><Plus size={18}/></button></div>
+    {message && <p className="notice" role="status">{message}</p>}
+  </div>
+}
+
+export function NetworkWidget({ bridge }) {
+  const [pings, setPings] = useState([])
+  useEffect(() => {
+    let live = true
+    const tick = async () => { const r = await bridge.ping().catch(() => ({ ok: false })); if (live) setPings(p => [...p, r.ok ? r.ms : null].slice(-30)) }
+    tick(); const id = setInterval(tick, 2500)
+    return () => { live = false; clearInterval(id) }
+  }, [bridge])
+  const last = pings.at(-1)
+  const ok = pings.filter(p => p !== null)
+  const avg = ok.length ? Math.round(ok.reduce((a, b) => a + b, 0) / ok.length) : null
+  const loss = pings.length ? Math.round((pings.filter(p => p === null).length / pings.length) * 100) : 0
+  const max = Math.max(50, ...ok)
+  return <div className="network">
+    <div className="net-top"><div><span className="eyebrow">Ping to 1.1.1.1</span><div className="net-big"><b>{typeof last === 'number' ? last : '—'}</b><small>ms</small></div></div><span className={`net-state ${pings.length && last === null ? 'bad' : 'good'}`}>{pings.length === 0 ? 'Checking…' : last === null ? 'Offline' : 'Connected'}</span></div>
+    <div className="net-bars" aria-hidden="true">{Array.from({ length: 30 }, (_, i) => { const v = pings[pings.length - 30 + i]; return <i key={i} className={v === null ? 'lost' : ''} style={{ height: v === undefined ? 4 : v === null ? 46 : Math.max(4, (v / max) * 46) }}/> })}</div>
+    <div className="net-stats"><span>Average<b>{avg ?? '—'} ms</b></span><span>Packet loss<b>{loss}%</b></span></div>
   </div>
 }
